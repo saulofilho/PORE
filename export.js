@@ -14,7 +14,7 @@ export const TARGETS = ['triptych', 'dither', 'ink', 'contour', 'checker'];
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // three offscreen views for one kind; reused across frames
-class Rig {
+export class Rig {
   constructor(glsl) {
     this.views = [0, 1, 2].map((m) => {
       const v = makeView(document.createElement('canvas'), m);
@@ -48,7 +48,7 @@ const kindOf = (id) => KINDS.find((k) => k.id === id) ?? KINDS[0];
 const modesFor = (target) => (target === 'triptych' ? [0, 1, 2] : target === 'checker' ? [0, 1] : [PANELS[target]]);
 
 // nearest-neighbour upscale of a mask by an integer factor
-function upscale({ m, w, h }, k) {
+export function upscale({ m, w, h }, k) {
   if (k === 1) return { m, w, h };
   const W = w * k, H = h * k, out = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) {
@@ -59,7 +59,7 @@ function upscale({ m, w, h }, k) {
 }
 
 // side-by-side masks -> one mask
-function hcat(list) {
+export function hcat(list) {
   const h = list[0].h, w = list.reduce((a, b) => a + b.w, 0), m = new Uint8Array(w * h);
   let ox = 0;
   for (const p of list) {
@@ -69,7 +69,7 @@ function hcat(list) {
   return { m, w, h };
 }
 
-function maskToCanvas({ m, w, h }, s) {
+export function maskToCanvas({ m, w, h }, s) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -83,7 +83,7 @@ function maskToCanvas({ m, w, h }, s) {
   return c;
 }
 
-const hexOf = (rgb) => '#' + rgb.map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+export const hexOf = (rgb) => '#' + rgb.map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
 const canvasBlob = (c) => new Promise((r) => c.toBlob(r, 'image/png'));
 
 // ---------- PNG ----------
@@ -237,7 +237,7 @@ export async function sheet(s, { target, res, scale }, progress = () => {}) {
 // ---------- detail sheet ----------
 // six zoom plates of the current specimen, like a swatch book: crops are
 // picked where the dither is mid-tone, spread apart, zoom rising ×3 → ×14
-export async function details(s, { res }, progress = () => {}) {
+export async function details(s, { res, grain = true }, progress = () => {}) {
   const rig = new Rig(kindOf(s.kind).glsl);
   try {
     // pick each crop with its own window size: as much of it inside the
@@ -297,7 +297,7 @@ export async function details(s, { res }, progress = () => {}) {
     g.textAlign = 'left';
     g.font = '15px ui-monospace, "SF Mono", Menlo, monospace';
     g.fillText(`PORE · ${kindOf(s.kind).name.toUpperCase()} · ${s.dither} · seed ${s.seed}`, padX, padY / 2);
-    applyGrain(g, W, H, 1.2, s.seed);
+    if (grain) applyGrain(g, W, H, 1.2, s.seed);
     return canvasBlob(c);
   } finally { rig.dispose(); }
 }

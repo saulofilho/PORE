@@ -49,4 +49,9 @@ English-only. Static page, no build step. Local preview: port 9033.
    dither panel for a live framed plate (×2–×16, gap/square/round dots);
    `grain.js` paper (multiply + fibres + specks) on panels, plates, sheets;
    detail sheet export (6 crops chosen inside the form by summed-area tables).
-6. **Release** — README with GIFs, GitHub Pages.
+6. **Release** — done (2026-12-16): `assets/` built by `tools/make-assets.js`
+   from the page (hero GIF, violet contour GIF, bestiary, dithers, inks,
+   plate, detail sheet); favicons 32/180/512, canonical URL, Open Graph and
+   Twitter card with `og.png` 1200×630; footer link to the repo; `.nojekyll`.
+   Pages: the user enables Deploy from branch `main` / root →
+   https://saulofilho.github.io/PORE/
