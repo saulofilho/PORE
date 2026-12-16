@@ -1,0 +1,43 @@
+# PORE — dithered sculptures
+
+Porous 3D specimens (gyroids, holed metaballs, stretched membranes), raymarched
+in WebGL and printed in 1-bit: the lit volume as ordered/stochastic dots, and
+next to it the same form as a flat ink silhouette. Sibling of DITHER FLORA
+(which paints 2D fields); this one has volume, light and occlusion.
+
+English-only. Static page, no build step. Local preview: port 9033.
+
+## Look
+
+- Two inks only: paper `#d9d9d6` and ink `#0b0b0b`. Panels alternate in a
+  checkerboard: dotted volume on paper, ink silhouette inverted on black.
+- The pixel is big and honest: the dither canvas renders at 1/N resolution and
+  is scaled up with `image-rendering: pixelated`.
+- Third rendering, **contour**: 1-pixel aliased isolines of a warped noise
+  field, crowding where the field is steep (like a pixel topographic map).
+  Inside the sculpture the lines follow its surface; outside they fill the
+  plate as a background field.
+- Duotone palettes besides mono: violet/grey (`#7a12f0` / `#d6d6dc`),
+  blue/green (`#1414e6` / `#3cff14`). Always two colours, never gradients.
+- Light comes from one grazing key; holes get dense black from occlusion; the
+  lit side dissolves into sparse dots, as in a hand stipple.
+- All forms come from code. The reference images are style only.
+
+## Phases
+
+0. **First specimen** — done: pierced knot (lobed disc, through-holes), slow tumble,
+   dither panel + ink panel + contour panel, pixel size / light / palette
+   controls.
+1. **Bestiary** — done (2026-12-15): 9 kinds in `kinds.js`, one GLSL `sdf()`
+   each, swapped into the shader template (recompiled per kind). `?kind=&seed=`.
+   001 pierced knot · 002 gyroid sponge · 003 schwarz bone · 004 cog ring ·
+   005 stretched membrane · 006 voronoi shell · 007 porous rock · 008 wave coil
+   · 009 pseudopod. Rule learned: holes must reach through the thickness
+   (low-z variation, tilt < radius) or the silhouette stays closed.
+2. **Dither set** — Bayer 2/4/8, blue noise, error-diffusion look (Atkinson
+   approximated in screen space), line/hatch, dot size per tone.
+3. **Ink set** — silhouette, contour bands, inverted holes, outline only.
+4. **Export** — PNG at chosen scale, SVG (run-length rects for dither, traced
+   paths for ink), looping GIF of one full turn, contact sheet of the bestiary.
+5. **Zoom plates** — crop views with huge pixels (detail sheets), paper grain.
+6. **Release** — README with GIFs, GitHub Pages.

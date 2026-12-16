@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PORE — dithered sculptures</title>
+<style>
+  :root { --paper: #d9d9d6; --ink: #0b0b0b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; color: #d9d9d6;
+    font: 12px/1.4 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .02em; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline;
+    padding: 14px 18px; border-bottom: 1px solid #222; }
+  h1 { font-size: 13px; margin: 0; letter-spacing: .2em; }
+  .spec { color: #888; }
+  .controls { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-left: auto; }
+  label { display: flex; gap: 6px; align-items: center; color: #aaa; }
+  input[type=range] { width: 90px; accent-color: #d9d9d6; }
+  select, button { font: inherit; background: #111; color: #d9d9d6; border: 1px solid #333;
+    padding: 3px 8px; cursor: pointer; }
+  button:hover, select:hover { border-color: #d9d9d6; }
+  main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; padding: 18px; }
+  figure { margin: 0; position: relative; aspect-ratio: 1; }
+  figure canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  figcaption { position: absolute; left: 10px; bottom: 8px; font-size: 10px;
+    letter-spacing: .15em; text-transform: uppercase; mix-blend-mode: difference; color: #fff; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>PORE</h1>
+  <span class="spec" id="spec"></span>
+  <div class="controls">
+    <label>kind <select id="kind"></select></label>
+    <label>pixel <input id="pix" type="range" min="2" max="8" step="1" value="3"></label>
+    <label>light <input id="light" type="range" min="0" max="6.28" step="0.01" value="2.3"></label>
+    <label>lines <input id="bands" type="range" min="2" max="14" step="0.5" value="6"></label>
+    <label>palette <select id="pal"><option>mono</option><option>violet</option><option>signal</option></select></label>
+    <button id="spin">pause</button>
+    <button id="reroll">reroll</button>
+  </div>
+</header>
+<main>
+  <figure><canvas id="c0"></canvas><figcaption>dither</figcaption></figure>
+  <figure><canvas id="c1"></canvas><figcaption>ink</figcaption></figure>
+  <figure><canvas id="c2"></canvas><figcaption>contour</figcaption></figure>
+</main>
+<script type="module">
+import { makeView, PALETTES, hex } from './pore.js';
+import { KINDS } from './kinds.js';
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const views = [makeView($('c0'), 0), makeView($('c1'), 1), makeView($('c2'), 2)];
+
+for (const [i, k] of KINDS.entries())
+  $('kind').add(new Option(`${String(i + 1).padStart(3, '0')} ${k.name}`, k.id));
+$('kind').value = KINDS.some((k) => k.id === q.get('kind')) ? q.get('kind') : KINDS[0].id;
+
+const s = { time: 0, seed: +(q.get('seed') ?? 1), light: 2.3, bands: 6, paper: null, ink: null };
+let spinning = true, last = performance.now();
+
+function palette() {
+  const p = PALETTES[$('pal').value];
+  s.paper = hex(p.paper); s.ink = hex(p.ink);
+  // checkerboard: dither on paper, ink inverted on dark, contour on ink
+  document.documentElement.style.setProperty('--paper', p.paper);
+  document.documentElement.style.setProperty('--ink', p.ink);
+}
+function resize() { views.forEach((v) => v.resize(+$('pix').value)); }
+
+$('pix').oninput = resize;
+$('light').oninput = (e) => (s.light = +e.target.value);
+$('bands').oninput = (e) => (s.bands = +e.target.value);
+$('pal').onchange = palette;
+$('spin').onclick = () => { spinning = !spinning; $('spin').textContent = spinning ? 'pause' : 'spin'; };
+function label() {
+  const i = KINDS.findIndex((k) => k.id === $('kind').value);
+  const k = KINDS[i];
+  $('spec').textContent = `specimen ${String(i + 1).padStart(3, '0')} · ${k.name} · seed ${s.seed}`;
+  $('spec').title = k.note;
+  history.replaceState(null, '', `?kind=${k.id}&seed=${s.seed}`);
+}
+function kind() {
+  const k = KINDS.find((k) => k.id === $('kind').value);
+  views.forEach((v) => v.setKind(k.glsl));
+  label();
+}
+$('kind').onchange = kind;
+$('reroll').onclick = () => { s.seed = Math.floor(Math.random() * 999) + 1; label(); };
+addEventListener('resize', resize);
+
+palette(); resize(); kind();
+function frame(now) {
+  if (spinning) s.time += (now - last) / 1000;
+  last = now;
+  views.forEach((v) => v.draw(s));
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
