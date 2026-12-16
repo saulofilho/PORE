@@ -21,7 +21,7 @@ python3 -m http.server 9033
 ```
 
 Open <http://localhost:9033/>. The URL keeps the state:
-`?kind=gyroid&seed=7&dither=atkinson`.
+`?kind=gyroid&seed=7&dither=atkinson&ink=inset`.
 
 ## Bestiary
 
@@ -61,6 +61,18 @@ decided.
 | `atkinson` | Atkinson error diffusion: six neighbours, 3/4 of the error kept |
 | `floyd` | Floyd–Steinberg with a serpentine scan |
 
+## Ink set
+
+The ink panel has five styles, set with the **ink** control or `&ink=`.
+
+| id | style |
+|---|---|
+| `silhouette` | the form in paper colour on a dark ground (the default) |
+| `negative` | the form in ink on paper |
+| `outline` | a line around the form and around every hole. The ray records how close it came to the surface, so near misses draw the line |
+| `inset` | a line drawn inside the form. It comes from marching the form shrunk by two amounts, so thin parts lose the line, as an inked inset would |
+| `bands` | **tone bands**: the shading cut into flat stripes, with density set by **lines** |
+
 Controls: **tone** (gamma on the shaded tone), **cell** (period for hatch and
 halftone), **pixel** (size of one printed pixel), **light**, **lines**
 (contour density), **palette** (mono, violet, signal).
@@ -70,7 +82,7 @@ halftone), **pixel** (size of one printed pixel), **light**, **lines**
 | file | role |
 |---|---|
 | `index.html` | page, controls, URL state |
-| `pore.js` | shader template, raymarcher, lighting, the three renderings |
+| `pore.js` | shader template, raymarcher, lighting, the three renderings, ink styles |
 | `kinds.js` | the bestiary |
 | `dither.js` | dither list, blue-noise generator, error diffusion |
 | `PLAN.md` | phases |
@@ -80,7 +92,7 @@ halftone), **pixel** (size of one printed pixel), **light**, **lines**
 - [x] 0. First specimen with dither, ink and contour panels
 - [x] 1. Bestiary of 9 kinds
 - [x] 2. Dither set of 9 methods
-- [ ] 3. Ink set: contour bands, inverted holes, outline only
+- [x] 3. Ink set of 5 styles
 - [ ] 4. Export: PNG, SVG, looping GIF, contact sheet
 - [ ] 5. Zoom plates with paper grain
 - [ ] 6. Release on GitHub Pages

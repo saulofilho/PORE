@@ -39,7 +39,8 @@ English-only. Static page, no build step. Local preview: port 9033.
    CPU: real Atkinson and Floyd–Steinberg on the read-back tone (the dither
    view renders GL offscreen and shows a 2D canvas). Tone and cell controls,
    `&dither=` in the URL.
-3. **Ink set** — silhouette, contour bands, inverted holes, outline only.
+3. **Ink set** — done (2026-12-15): silhouette, negative, outline (min ray
+   distance on a miss), inset line (two eroded marches), tone bands. `&ink=`.
 4. **Export** — PNG at chosen scale, SVG (run-length rects for dither, traced
    paths for ink), looping GIF of one full turn, contact sheet of the bestiary.
 5. **Zoom plates** — crop views with huge pixels (detail sheets), paper grain.

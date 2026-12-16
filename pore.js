@@ -25,6 +25,7 @@ uniform int   uDither;  // 0 stipple 1-3 bayer 2/4/8, 4 blue, 5 hatch, 6 halfton
 uniform float uTone;    // gamma on the shaded tone
 uniform float uCell;    // halftone / hatch period in printed pixels
 uniform sampler2D uBlue;
+uniform int   uInkStyle; // 0 silhouette 1 negative 2 outline 3 inset 4 bands
 
 mat3 rotY(float a){ float c=cos(a), s=sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }
 mat3 rotZ(float a){ float c=cos(a), s=sin(a); return mat3(c,s,0., -s,c,0., 0.,0.,1.); }
@@ -90,16 +91,33 @@ float ao(vec3 p, vec3 n){
 }
 
 // returns t (or -1), writes the object-space hit point
+// closest the last ray came to the surface (for outlines on a miss)
+float gMinD = 1e9;
+
 float march(vec3 ro, vec3 rd, mat3 R, out vec3 hit){
   float t = 1.6;
+  gMinD = 1e9;
   for (int i = 0; i < 140; i++){
     vec3 p = R * (ro + rd * t);
     float d = sdf(p);
+    gMinD = min(gMinD, d);
     if (d < 0.0012){ hit = p; return t; }
     t += d * 0.6;
     if (t > 4.6) break;
   }
   return -1.0;
+}
+
+// does the ray hit the form eroded by e? (an inset of the silhouette)
+bool marchE(vec3 ro, vec3 rd, mat3 R, float e){
+  float t = 1.6;
+  for (int i = 0; i < 120; i++){
+    float d = sdf(R * (ro + rd * t)) + e;
+    if (d < 0.0015) return true;
+    t += d * 0.6;
+    if (t > 4.6) break;
+  }
+  return false;
 }
 
 // warped 2D field for the contour plate background
@@ -123,8 +141,17 @@ void main(){
   vec3 hp;
   float th = march(ro, rd, R, hp);
 
-  if (uMode == 1){                                   // ink silhouette
-    o = vec4(th > 0.0 ? uPaper : uInk, 1.0);
+  // world size of one device pixel at the specimen's depth
+  float wpp = 2.0 / min(uRes.x, uRes.y) * 0.44 * 3.3;
+
+  if (uMode == 1 && uInkStyle != 4){
+    bool on;
+    if (uInkStyle == 1) on = th < 0.0;                        // negative: form is ink
+    else if (uInkStyle == 2) on = th < 0.0 && gMinD < wpp * 4.5; // outline: a halo on misses
+    else if (uInkStyle == 3) on = th > 0.0 &&                  // inset: inner line
+         !(marchE(ro, rd, R, wpp * 9.0) && !marchE(ro, rd, R, wpp * 14.0));
+    else on = th > 0.0;                                       // silhouette
+    o = vec4(on ? uPaper : uInk, 1.0);
     return;
   }
 
@@ -141,6 +168,12 @@ void main(){
     lum *= mix(0.55, 1.0, a);
     lum = 0.06 + 0.84 * pow(clamp(lum, 0.0, 1.0), 0.85);
     surf = 1.0;
+  }
+
+  if (uMode == 1){                                   // ink bands: posterised tone
+    bool on = th > 0.0 && fract(lum * uBands * 0.5) < 0.5;
+    o = vec4(on ? uPaper : uInk, 1.0);
+    return;
   }
 
   if (uMode == 0){                                   // dither
@@ -190,7 +223,7 @@ function compile(gl, type, src) {
   return s;
 }
 
-const UNIFORMS = ['uRes', 'uTime', 'uMode', 'uSeed', 'uLight', 'uPaper', 'uInk', 'uBands', 'uDither', 'uTone', 'uCell', 'uBlue'];
+const UNIFORMS = ['uRes', 'uTime', 'uMode', 'uSeed', 'uLight', 'uPaper', 'uInk', 'uBands', 'uDither', 'uTone', 'uCell', 'uBlue', 'uInkStyle'];
 
 export function makeView(canvas, mode) {
   // the dither view draws GL offscreen, then copies (GPU kinds) or
@@ -256,6 +289,7 @@ export function makeView(canvas, mode) {
       gl.uniform1f(U.uTone, s.tone);
       gl.uniform1f(U.uCell, s.cell);
       gl.uniform1i(U.uBlue, 0);
+      gl.uniform1i(U.uInkStyle, INKS.findIndex((k) => k.id === s.inkStyle));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (mode !== 0) return;
       if (!d.cpu) { ctx2.drawImage(glc, 0, 0); return; }
@@ -278,6 +312,14 @@ export function makeView(canvas, mode) {
     },
   };
 }
+
+export const INKS = [
+  { id: 'silhouette', name: 'silhouette', note: 'paper form on a dark ground' },
+  { id: 'negative',   name: 'negative',   note: 'ink form on paper' },
+  { id: 'outline',    name: 'outline',    note: 'a line around the form and every hole' },
+  { id: 'inset',      name: 'inset line', note: 'a line drawn inside the form; thin parts lose it' },
+  { id: 'bands',      name: 'tone bands', note: 'shading posterised into flat stripes' },
+];
 
 export const PALETTES = {
   mono:   { paper: '#d9d9d6', ink: '#0b0b0b' },
