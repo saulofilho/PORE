@@ -9,6 +9,8 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; background: #000; color: #d9d9d6;
     font: 12px/1.4 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .02em; }
+  nav.export { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center;
+    padding: 10px 18px; border-bottom: 1px solid #222; }
   header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline;
     padding: 14px 18px; border-bottom: 1px solid #222; }
   h1 { font-size: 13px; margin: 0; letter-spacing: .2em; }
@@ -45,6 +47,19 @@
     <button id="reroll">reroll</button>
   </div>
 </header>
+<nav class="export">
+  <span class="spec">export</span>
+  <label>target <select id="target">
+    <option>triptych</option><option>dither</option><option>ink</option><option>contour</option><option>checker</option>
+  </select></label>
+  <label>printed px <select id="res"><option>192</option><option selected>256</option><option>384</option></select></label>
+  <label>scale <select id="scale"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
+  <button id="x-png">png</button>
+  <button id="x-svg">svg</button>
+  <button id="x-gif">gif · one turn</button>
+  <button id="x-sheet">contact sheet</button>
+  <span class="spec" id="x-status"></span>
+</nav>
 <main>
   <figure><canvas id="c0"></canvas><figcaption>dither</figcaption></figure>
   <figure><canvas id="c1"></canvas><figcaption>ink</figcaption></figure>
@@ -54,6 +69,7 @@
 import { makeView, PALETTES, INKS, hex } from './pore.js';
 import { KINDS } from './kinds.js';
 import { DITHERS } from './dither.js';
+import * as X from './export.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -95,10 +111,33 @@ function label() {
 }
 function kind() {
   const k = KINDS.find((k) => k.id === $('kind').value);
+  s.kind = k.id;
   views.forEach((v) => v.setKind(k.glsl));
   label();
 }
 $('kind').onchange = kind;
+
+// ---- export ----
+const opts = () => ({ target: $('target').value, res: +$('res').value, scale: +$('scale').value });
+const stamp = () => `pore-${s.kind}-${s.seed}-${$('target').value}`;
+const status = (m) => ($('x-status').textContent = m);
+const snap = () => ({ ...s, paper: [...s.paper], ink: [...s.ink] });
+async function run(btn, fn, ext) {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const blob = await fn();
+    X.save(blob, `${stamp()}.${ext}`);
+    status(`saved ${stamp()}.${ext} · ${(blob.size / 1024).toFixed(0)} KB`);
+    window.PORE.last = { name: `${stamp()}.${ext}`, size: blob.size, type: blob.type };
+  } catch (e) { console.error(e); status('export failed: ' + e.message); }
+  finally { btn.disabled = false; }
+}
+$('x-png').onclick = (e) => run(e.target, () => X.png(snap(), opts()), 'png');
+$('x-svg').onclick = (e) => run(e.target, () => X.svg(snap(), opts()), 'svg');
+$('x-gif').onclick = (e) => run(e.target, () => X.gif(snap(), opts(), (f, n) => status(`frame ${f} / ${n}`)), 'gif');
+$('x-sheet').onclick = (e) => run(e.target, () => X.sheet(snap(), opts(), (i, n) => status(`specimen ${i + 1} / ${n}`)), 'png');
+window.PORE = { s, X, opts };
 $('ink').onchange = (e) => { s.inkStyle = e.target.value; label(); };
 $('dither').onchange = (e) => { s.dither = e.target.value; label(); };
 $('tone').oninput = (e) => (s.tone = +e.target.value);

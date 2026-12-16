@@ -41,7 +41,9 @@ English-only. Static page, no build step. Local preview: port 9033.
    `&dither=` in the URL.
 3. **Ink set** — done (2026-12-15): silhouette, negative, outline (min ray
    distance on a miss), inset line (two eroded marches), tone bands. `&ink=`.
-4. **Export** — PNG at chosen scale, SVG (run-length rects for dither, traced
-   paths for ink), looping GIF of one full turn, contact sheet of the bestiary.
+4. **Export** — done (2026-12-15): `export.js` + `gif.js`. Offscreen rigs at a
+   fixed printed size; PNG (ink panel rendered at output size), SVG (row runs;
+   ink traced by marching squares + RDP, even-odd), GIF of one 36 s turn
+   (motion made periodic), 3×3 contact sheet incl. `checker` target.
 5. **Zoom plates** — crop views with huge pixels (detail sheets), paper grain.
 6. **Release** — README with GIFs, GitHub Pages.

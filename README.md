@@ -73,6 +73,24 @@ The ink panel has five styles, set with the **ink** control or `&ink=`.
 | `inset` | a line drawn inside the form. It comes from marching the form shrunk by two amounts, so thin parts lose the line, as an inked inset would |
 | `bands` | **tone bands**: the shading cut into flat stripes, with density set by **lines** |
 
+## Export
+
+The export bar renders offscreen at a fixed **printed px** size, so the
+result does not depend on the window. **target** picks what to export:
+`triptych` (all three panels), a single panel, or `checker`, which alternates
+dither and ink cells like a print plate.
+
+| button | output |
+|---|---|
+| **png** | dither and contour keep their printed pixels, scaled up by **scale** with nearest neighbour. The ink panel is rendered straight at the output size, so its edge stays clean |
+| **svg** | printed panels become one rect per run of ink pixels. The ink panel is traced at 4× with marching squares, linked into closed loops, simplified with Ramer–Douglas–Peucker and filled even-odd, so holes stay holes |
+| **gif · one turn** | 72 frames covering one full loop, two-colour GIF89a with its own LZW encoder |
+| **contact sheet** | all nine specimens on one PNG, each with its number and name |
+
+All motion repeats every 36 seconds: one full turn of the specimen, and the
+contour field drifts by whole periods. A GIF of one turn therefore loops
+without a seam.
+
 Controls: **tone** (gamma on the shaded tone), **cell** (period for hatch and
 halftone), **pixel** (size of one printed pixel), **light**, **lines**
 (contour density), **palette** (mono, violet, signal).
@@ -85,6 +103,8 @@ halftone), **pixel** (size of one printed pixel), **light**, **lines**
 | `pore.js` | shader template, raymarcher, lighting, the three renderings, ink styles |
 | `kinds.js` | the bestiary |
 | `dither.js` | dither list, blue-noise generator, error diffusion |
+| `export.js` | offscreen rigs, PNG, SVG (runs + traced paths), GIF, contact sheet |
+| `gif.js` | two-colour GIF89a writer |
 | `PLAN.md` | phases |
 
 ## Status
@@ -93,6 +113,6 @@ halftone), **pixel** (size of one printed pixel), **light**, **lines**
 - [x] 1. Bestiary of 9 kinds
 - [x] 2. Dither set of 9 methods
 - [x] 3. Ink set of 5 styles
-- [ ] 4. Export: PNG, SVG, looping GIF, contact sheet
+- [x] 4. Export: PNG, SVG, looping GIF, contact sheet
 - [ ] 5. Zoom plates with paper grain
 - [ ] 6. Release on GitHub Pages

@@ -14,7 +14,9 @@ const FRAG_T = `#version 300 es
 precision highp float;
 out vec4 o;
 uniform vec2  uRes;
-uniform float uTime;
+uniform float uTime;    // seconds; all motion repeats every LOOP seconds
+#define LOOP 36.0
+#define TAU 6.2831853
 uniform int   uMode;
 uniform float uSeed;
 uniform float uLight;   // key light angle, radians
@@ -122,8 +124,8 @@ bool marchE(vec3 ro, vec3 rd, mat3 R, float e){
 
 // warped 2D field for the contour plate background
 float field2(vec2 u){
-  float t = uTime * 0.05;
-  vec2 w = vec2(sin(u.y * 2.3 + t + uSeed), cos(u.x * 1.9 - t * 1.3 + uSeed * 0.7));
+  float t = uTime * TAU / LOOP;                       // whole turns only: seamless
+  vec2 w = vec2(sin(u.y * 2.3 + t + uSeed), cos(u.x * 1.9 - 2.0 * t + uSeed * 0.7));
   u += 0.45 * w;
   return sin(u.x * 1.6 + sin(u.y * 1.2 + t)) + 0.8 * cos(u.y * 1.4 - u.x * 0.6 + uSeed);
 }
@@ -134,8 +136,8 @@ void main(){
 
   vec3 ro = vec3(0.0, 0.0, 3.3);
   vec3 rd = normalize(vec3(uv * 0.44, -1.0));
-  float t = uTime * 0.22;
-  mat3 R = rotX(0.22 + 0.22 * sin(t * 0.7)) * rotY(0.55 * sin(t * 0.5)) * rotZ(t * 0.35);
+  float t = uTime * TAU / LOOP;                       // one full turn per loop
+  mat3 R = rotX(0.22 + 0.22 * sin(2.0 * t)) * rotY(0.55 * sin(t)) * rotZ(t);
   mat3 Ri = transpose(R);
 
   vec3 hp;
@@ -273,6 +275,13 @@ export function makeView(canvas, mode) {
       canvas.height = glc.height = Math.max(8, Math.round(r.height * scale));
       px = img = tone = null;
     },
+    // fixed size, for offscreen export views
+    setSize(w, h) {
+      canvas.width = glc.width = w;
+      canvas.height = glc.height = h;
+      px = img = tone = null;
+    },
+    dispose() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
     draw(s) {
       if (!prog) return;
       const d = mode === 0 ? DITHERS.find((k) => k.id === s.dither) ?? DITHERS[0] : null;
@@ -312,6 +321,8 @@ export function makeView(canvas, mode) {
     },
   };
 }
+
+export const LOOP = 36;   // seconds, must match the shader
 
 export const INKS = [
   { id: 'silhouette', name: 'silhouette', note: 'paper form on a dark ground' },
