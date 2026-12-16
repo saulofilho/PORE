@@ -34,8 +34,11 @@ English-only. Static page, no build step. Local preview: port 9033.
    005 stretched membrane · 006 voronoi shell · 007 porous rock · 008 wave coil
    · 009 pseudopod. Rule learned: holes must reach through the thickness
    (low-z variation, tilt < radius) or the silhouette stays closed.
-2. **Dither set** — Bayer 2/4/8, blue noise, error-diffusion look (Atkinson
-   approximated in screen space), line/hatch, dot size per tone.
+2. **Dither set** — done (2026-12-15): `dither.js`. GPU: stipple, Bayer 2/4/8,
+   blue noise (64×64 void-and-cluster made at load), hatch, square halftone.
+   CPU: real Atkinson and Floyd–Steinberg on the read-back tone (the dither
+   view renders GL offscreen and shows a 2D canvas). Tone and cell controls,
+   `&dither=` in the URL.
 3. **Ink set** — silhouette, contour bands, inverted holes, outline only.
 4. **Export** — PNG at chosen scale, SVG (run-length rects for dither, traced
    paths for ink), looping GIF of one full turn, contact sheet of the bestiary.

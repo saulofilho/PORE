@@ -4,6 +4,8 @@
 //   mode 1  ink      flat silhouette, paper colour on dark ground
 //   mode 2  contour  1-pixel isolines of a warped field, bent by the form
 
+import { DITHERS, blueNoise, diffuse } from './dither.js';
+
 const VERT = `#version 300 es
 in vec2 a;
 void main(){ gl_Position = vec4(a, 0.0, 1.0); }`;
@@ -19,6 +21,10 @@ uniform float uLight;   // key light angle, radians
 uniform vec3  uPaper;
 uniform vec3  uInk;
 uniform float uBands;   // contour density
+uniform int   uDither;  // 0 stipple 1-3 bayer 2/4/8, 4 blue, 5 hatch, 6 halftone, 99 tone out (CPU)
+uniform float uTone;    // gamma on the shaded tone
+uniform float uCell;    // halftone / hatch period in printed pixels
+uniform sampler2D uBlue;
 
 mat3 rotY(float a){ float c=cos(a), s=sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }
 mat3 rotZ(float a){ float c=cos(a), s=sin(a); return mat3(c,s,0., -s,c,0., 0.,0.,1.); }
@@ -26,13 +32,16 @@ mat3 rotX(float a){ float c=cos(a), s=sin(a); return mat3(1.,0.,0., 0.,c,s, 0.,-
 
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 
-float bayer8(vec2 p){
-  ivec2 i = ivec2(mod(p, 8.0));
-  int m[64] = int[64](0,32,8,40,2,34,10,42, 48,16,56,24,50,18,58,26,
-                      12,44,4,36,14,46,6,38, 60,28,52,20,62,30,54,22,
-                      3,35,11,43,1,33,9,41, 51,19,59,27,49,17,57,25,
-                      15,47,7,39,13,45,5,37, 63,31,55,23,61,29,53,21);
-  return (float(m[i.y * 8 + i.x]) + 0.5) / 64.0;
+// Bayer threshold for a 2^n × 2^n matrix, built from the bits of x and y
+float bayer(vec2 p, int n){
+  ivec2 q = ivec2(p);
+  int v = 0;
+  for (int i = 0; i < n; i++){
+    int bx = (q.x >> i) & 1, by = (q.y >> i) & 1;
+    int sh = 2 * (n - 1 - i);
+    v |= (((bx ^ by) << 1) | by) << sh;
+  }
+  return (float(v) + 0.5) / float(1 << (2 * n));
 }
 
 // cheap smooth 3D wobble, seeded
@@ -135,9 +144,31 @@ void main(){
   }
 
   if (uMode == 0){                                   // dither
-    float thr = mix(bayer8(px), hash12(px + floor(uSeed * 97.0)), 0.35);
-    bool dot_ = surf > 0.5 && lum < thr;
-    o = vec4(dot_ ? uInk : uPaper, 1.0);
+    lum = pow(lum, uTone);
+    if (uDither == 99){                              // hand the tone to JS
+      o = vec4(vec3(surf > 0.5 ? min(lum, 0.995) : 1.0), 1.0);
+      return;
+    }
+    float d = 1.0 - lum;                             // darkness
+    bool dot_;
+    if (uDither == 5){                               // hatch, crossed in the dark
+      float P = uCell + 2.0;
+      float a = mod(px.x + px.y, P), b = mod(px.x - px.y + 4096.0, P);
+      dot_ = a < d * P * 0.9 || (d > 0.55 && b < (d - 0.55) * P * 1.6);
+    } else if (uDither == 6){                        // square halftone
+      float C = uCell;
+      vec2 f = abs(mod(px, C) - 0.5 * (C - 1.0) - 0.5);
+      dot_ = max(f.x, f.y) + 0.5 <= 0.5 * C * sqrt(d) + 0.25;
+    } else {
+      float thr;
+      if (uDither == 1) thr = bayer(px, 1);
+      else if (uDither == 2) thr = bayer(px, 2);
+      else if (uDither == 3) thr = bayer(px, 3);
+      else if (uDither == 4) thr = texelFetch(uBlue, ivec2(mod(px, 64.0)), 0).r;
+      else thr = mix(bayer(px, 3), hash12(px + floor(uSeed * 97.0)), 0.35);
+      dot_ = lum < thr;
+    }
+    o = vec4(surf > 0.5 && dot_ ? uInk : uPaper, 1.0);
     return;
   }
 
@@ -159,21 +190,32 @@ function compile(gl, type, src) {
   return s;
 }
 
-const UNIFORMS = ['uRes', 'uTime', 'uMode', 'uSeed', 'uLight', 'uPaper', 'uInk', 'uBands'];
+const UNIFORMS = ['uRes', 'uTime', 'uMode', 'uSeed', 'uLight', 'uPaper', 'uInk', 'uBands', 'uDither', 'uTone', 'uCell', 'uBlue'];
 
 export function makeView(canvas, mode) {
-  const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+  // the dither view draws GL offscreen, then copies (GPU kinds) or
+  // diffuses the read-back tone (CPU kinds) into the visible 2D canvas
+  const glc = mode === 0 ? document.createElement('canvas') : canvas;
+  const ctx2 = mode === 0 ? canvas.getContext('2d') : null;
+  const gl = glc.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
   if (!gl) throw new Error('WebGL2 not available');
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const vs = compile(gl, gl.VERTEX_SHADER, VERT);
-  let prog = null;
+  // blue-noise mask on texture unit 0
+  const bn = blueNoise();
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, bn.N, bn.N, 0, gl.RED, gl.UNSIGNED_BYTE, bn.data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  let prog = null, px = null, img = null, tone = null;
   const U = {};
 
   return {
     canvas,
-    // swap the specimen: rebuild the program with this kind's sdf
     setKind(glsl) {
       const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG_T.replace('/*SDF*/', glsl));
       const next = gl.createProgram();
@@ -194,13 +236,15 @@ export function makeView(canvas, mode) {
     resize(pix) {
       const r = canvas.getBoundingClientRect();
       const scale = mode === 1 ? Math.min(devicePixelRatio, 2) : 1 / pix;
-      canvas.width = Math.max(8, Math.round(r.width * scale));
-      canvas.height = Math.max(8, Math.round(r.height * scale));
+      canvas.width = glc.width = Math.max(8, Math.round(r.width * scale));
+      canvas.height = glc.height = Math.max(8, Math.round(r.height * scale));
+      px = img = tone = null;
     },
     draw(s) {
       if (!prog) return;
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.uniform2f(U.uRes, canvas.width, canvas.height);
+      const d = mode === 0 ? DITHERS.find((k) => k.id === s.dither) ?? DITHERS[0] : null;
+      gl.viewport(0, 0, glc.width, glc.height);
+      gl.uniform2f(U.uRes, glc.width, glc.height);
       gl.uniform1f(U.uTime, s.time);
       gl.uniform1i(U.uMode, mode);
       gl.uniform1f(U.uSeed, s.seed);
@@ -208,7 +252,29 @@ export function makeView(canvas, mode) {
       gl.uniform3fv(U.uPaper, s.paper);
       gl.uniform3fv(U.uInk, s.ink);
       gl.uniform1f(U.uBands, s.bands);
+      gl.uniform1i(U.uDither, d ? (d.cpu ? 99 : d.gpu) : 0);
+      gl.uniform1f(U.uTone, s.tone);
+      gl.uniform1f(U.uCell, s.cell);
+      gl.uniform1i(U.uBlue, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (mode !== 0) return;
+      if (!d.cpu) { ctx2.drawImage(glc, 0, 0); return; }
+      const w = glc.width, h = glc.height;
+      px ??= new Uint8Array(w * h * 4);
+      tone ??= new Float32Array(w * h);
+      img ??= ctx2.createImageData(w, h);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      for (let y = 0; y < h; y++) {                 // GL rows are bottom-up
+        const src = (h - 1 - y) * w * 4, dst = y * w;
+        for (let x = 0; x < w; x++) tone[dst + x] = px[src + x * 4] / 255;
+      }
+      const ink = diffuse(tone, w, h, d.cpu);
+      const P = s.paper.map((c) => c * 255), I = s.ink.map((c) => c * 255);
+      for (let i = 0, o = 0; i < w * h; i++, o += 4) {
+        const c = ink[i] ? I : P;
+        img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+      }
+      ctx2.putImageData(img, 0, 0);
     },
   };
 }
