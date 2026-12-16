@@ -45,5 +45,8 @@ English-only. Static page, no build step. Local preview: port 9033.
    fixed printed size; PNG (ink panel rendered at output size), SVG (row runs;
    ink traced by marching squares + RDP, even-odd), GIF of one 36 s turn
    (motion made periodic), 3×3 contact sheet incl. `checker` target.
-5. **Zoom plates** — crop views with huge pixels (detail sheets), paper grain.
+5. **Zoom plates** — done (2026-12-15): `uCrop` in the shader; click the
+   dither panel for a live framed plate (×2–×16, gap/square/round dots);
+   `grain.js` paper (multiply + fibres + specks) on panels, plates, sheets;
+   detail sheet export (6 crops chosen inside the form by summed-area tables).
 6. **Release** — README with GIFs, GitHub Pages.

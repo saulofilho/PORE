@@ -28,6 +28,7 @@ uniform float uTone;    // gamma on the shaded tone
 uniform float uCell;    // halftone / hatch period in printed pixels
 uniform sampler2D uBlue;
 uniform int   uInkStyle; // 0 silhouette 1 negative 2 outline 3 inset 4 bands
+uniform vec3  uCrop;     // xy centre in view space, z zoom (1 = whole plate)
 
 mat3 rotY(float a){ float c=cos(a), s=sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }
 mat3 rotZ(float a){ float c=cos(a), s=sin(a); return mat3(c,s,0., -s,c,0., 0.,0.,1.); }
@@ -132,7 +133,7 @@ float field2(vec2 u){
 
 void main(){
   vec2 px = gl_FragCoord.xy;
-  vec2 uv = (2.0 * px - uRes) / min(uRes.x, uRes.y);
+  vec2 uv = (2.0 * px - uRes) / min(uRes.x, uRes.y) / uCrop.z + uCrop.xy;
 
   vec3 ro = vec3(0.0, 0.0, 3.3);
   vec3 rd = normalize(vec3(uv * 0.44, -1.0));
@@ -144,7 +145,7 @@ void main(){
   float th = march(ro, rd, R, hp);
 
   // world size of one device pixel at the specimen's depth
-  float wpp = 2.0 / min(uRes.x, uRes.y) * 0.44 * 3.3;
+  float wpp = 2.0 / min(uRes.x, uRes.y) / uCrop.z * 0.44 * 3.3;
 
   if (uMode == 1 && uInkStyle != 4){
     bool on;
@@ -225,7 +226,7 @@ function compile(gl, type, src) {
   return s;
 }
 
-const UNIFORMS = ['uRes', 'uTime', 'uMode', 'uSeed', 'uLight', 'uPaper', 'uInk', 'uBands', 'uDither', 'uTone', 'uCell', 'uBlue', 'uInkStyle'];
+const UNIFORMS = ['uRes', 'uTime', 'uMode', 'uSeed', 'uLight', 'uPaper', 'uInk', 'uBands', 'uDither', 'uTone', 'uCell', 'uBlue', 'uInkStyle', 'uCrop'];
 
 export function makeView(canvas, mode) {
   // the dither view draws GL offscreen, then copies (GPU kinds) or
@@ -299,6 +300,7 @@ export function makeView(canvas, mode) {
       gl.uniform1f(U.uCell, s.cell);
       gl.uniform1i(U.uBlue, 0);
       gl.uniform1i(U.uInkStyle, INKS.findIndex((k) => k.id === s.inkStyle));
+      gl.uniform3fv(U.uCrop, s.crop ?? [0, 0, 1]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (mode !== 0) return;
       if (!d.cpu) { ctx2.drawImage(glc, 0, 0); return; }

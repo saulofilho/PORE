@@ -86,10 +86,25 @@ dither and ink cells like a print plate.
 | **svg** | printed panels become one rect per run of ink pixels. The ink panel is traced at 4× with marching squares, linked into closed loops, simplified with Ramer–Douglas–Peucker and filled even-odd, so holes stay holes |
 | **gif · one turn** | 72 frames covering one full loop, two-colour GIF89a with its own LZW encoder |
 | **contact sheet** | all nine specimens on one PNG, each with its number and name |
+| **detail sheet** | six zoom plates of the current specimen at ×3 to ×14, labelled `PLATE - 001` and so on, on grained paper. Each crop is placed inside the form and on mid tones, spread apart. Expect about 2 MB, because the grain does not compress |
 
 All motion repeats every 36 seconds: one full turn of the specimen, and the
 contour field drifts by whole periods. A GIF of one turn therefore loops
 without a seam.
+
+## Zoom plates and paper
+
+Click anywhere on the dither panel to open a **plate**: a live close-up
+centred on that point, in a black frame. It samples the specimen on the same
+printed grid as the panel, so it is a true enlargement and not a resample.
+**zoom** goes from ×2 to ×16. **dot** draws each printed pixel as a `gap`
+square (the default), a full `square` or a `round` dot. **save png** writes the
+plate at screen resolution. Esc or a click outside closes it.
+
+**grain** lays a procedural paper texture over the panels, plates and detail
+sheets. It is a multiply layer with mottling, tooth and faint fibres, plus a
+few light specks where the ink did not take. It is seeded, so exports
+repeat.
 
 Controls: **tone** (gamma on the shaded tone), **cell** (period for hatch and
 halftone), **pixel** (size of one printed pixel), **light**, **lines**
@@ -105,6 +120,8 @@ halftone), **pixel** (size of one printed pixel), **light**, **lines**
 | `dither.js` | dither list, blue-noise generator, error diffusion |
 | `export.js` | offscreen rigs, PNG, SVG (runs + traced paths), GIF, contact sheet |
 | `gif.js` | two-colour GIF89a writer |
+| `plate.js` | zoom plate viewer, crop sampling, dot painting |
+| `grain.js` | paper grain (multiply layer, fibres, specks) |
 | `PLAN.md` | phases |
 
 ## Status
@@ -114,5 +131,5 @@ halftone), **pixel** (size of one printed pixel), **light**, **lines**
 - [x] 2. Dither set of 9 methods
 - [x] 3. Ink set of 5 styles
 - [x] 4. Export: PNG, SVG, looping GIF, contact sheet
-- [ ] 5. Zoom plates with paper grain
+- [x] 5. Zoom plates with paper grain
 - [ ] 6. Release on GitHub Pages

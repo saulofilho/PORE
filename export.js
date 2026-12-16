@@ -6,6 +6,8 @@
 import { makeView, LOOP } from './pore.js';
 import { KINDS } from './kinds.js';
 import { GifWriter } from './gif.js';
+import { cropMask, paintDots } from './plate.js';
+import { applyGrain } from './grain.js';
 
 const PANELS = { dither: 0, ink: 1, contour: 2 };
 export const TARGETS = ['triptych', 'dither', 'ink', 'contour', 'checker'];
@@ -230,6 +232,74 @@ export async function sheet(s, { target, res, scale }, progress = () => {}) {
     await tick();
   }
   return canvasBlob(c);
+}
+
+// ---------- detail sheet ----------
+// six zoom plates of the current specimen, like a swatch book: crops are
+// picked where the dither is mid-tone, spread apart, zoom rising ×3 → ×14
+export async function details(s, { res }, progress = () => {}) {
+  const rig = new Rig(kindOf(s.kind).glsl);
+  try {
+    // pick each crop with its own window size: as much of it inside the
+    // form as possible (silhouette mask), then mid-tone dither, spread apart
+    const full = rig.mask(0, s, res, res);
+    const form = rig.mask(1, { ...s, inkStyle: 'negative' }, res, res);   // 1 = inside the form
+    const sat = (m) => {                            // summed-area table
+      const t = new Float64Array((res + 1) * (res + 1));
+      for (let y = 0; y < res; y++) for (let x = 0; x < res; x++)
+        t[(y + 1) * (res + 1) + x + 1] = m[y * res + x] + t[y * (res + 1) + x + 1] + t[(y + 1) * (res + 1) + x] - t[y * (res + 1) + x];
+      return (x0, y0, x1, y1) => t[y1 * (res + 1) + x1] - t[y0 * (res + 1) + x1] - t[y1 * (res + 1) + x0] + t[y0 * (res + 1) + x0];
+    };
+    const inForm = sat(form.m), inkSum = sat(full.m);
+    const sizes = [3, 4, 6, 8, 10, 14].map((z) => Math.ceil(360 / Math.max(2, Math.round(z * 1.5))));
+    const picks = [];
+    for (const n of sizes) {
+      const h = n >> 1;
+      let best = { x: res / 2, y: res / 2 }, bs = -1e9;
+      for (let y = h; y <= res - h; y += 2) for (let x = h; x <= res - h; x += 2) {
+        const area = (2 * h) * (2 * h);
+        const f = inForm(x - h, y - h, x + h, y + h) / area;
+        const t = inkSum(x - h, y - h, x + h, y + h) / area;
+        const spread = picks.length ? Math.min(...picks.map((p) => Math.hypot(p.x - x, p.y - y))) / res : 0.5;
+        const score = 3 * f - Math.abs(t - 0.5) + 0.6 * Math.min(spread, 0.35);
+        if (score > bs) { bs = score; best = { x, y }; }
+      }
+      picks.push(best);
+    }
+    const zooms = [3, 4, 6, 8, 10, 14];
+    const cols = 3, rows = 2, sq = 360, gap = 70, padX = 90, padY = 90, cap = 34;
+    const W = padX * 2 + cols * sq + (cols - 1) * gap, H = padY * 2 + rows * (sq + cap) + (rows - 1) * (gap - cap);
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const paper = hexOf(s.paper), ink = hexOf(s.ink);
+    g.fillStyle = paper; g.fillRect(0, 0, W, H);
+    const tile = document.createElement('canvas'), c2 = document.createElement('canvas');
+    tile.width = tile.height = sq;
+    const view = rig.views[0];
+    for (let i = 0; i < 6; i++) {
+      const p = picks[i], z = zooms[i];
+      const cellPx = Math.max(2, Math.round(z * 1.5));
+      const n = Math.ceil(sq / cellPx);
+      // printed px (x, y-down) -> view-space uv (y up)
+      const centre = [(2 * p.x / res) - 1, 1 - (2 * p.y / res)];
+      const m = cropMask(view, s, centre, res, n, n, c2);
+      paintDots(tile.getContext('2d'), m, n, n, cellPx, 'gap', paper, ink);
+      const x = padX + (i % cols) * (sq + gap), y = padY + ((i / cols) | 0) * (sq + gap);
+      g.drawImage(tile, 0, 0, sq, sq, x, y, sq, sq);
+      g.fillStyle = ink;
+      g.font = '600 17px ui-monospace, "SF Mono", Menlo, monospace';
+      g.textAlign = 'right'; g.textBaseline = 'top';
+      g.fillText(`PLATE - ${String(i + 1).padStart(3, '0')}  ×${z}`, x + sq, y + sq + 10);
+      progress(i, 6);
+      await tick();
+    }
+    g.textAlign = 'left';
+    g.font = '15px ui-monospace, "SF Mono", Menlo, monospace';
+    g.fillText(`PORE · ${kindOf(s.kind).name.toUpperCase()} · ${s.dither} · seed ${s.seed}`, padX, padY / 2);
+    applyGrain(g, W, H, 1.2, s.seed);
+    return canvasBlob(c);
+  } finally { rig.dispose(); }
 }
 
 export function save(blob, name) {
